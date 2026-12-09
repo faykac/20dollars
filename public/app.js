@@ -138,6 +138,42 @@
     $('btn-restart').classList.toggle('hidden', screenId === 'screen-setup');
   }
 
+  // Kullanıcıdan / ağdan / AI'dan gelen her metin HTML şablonuna girmeden önce buradan geçmeli.
+  function esc(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // Tur sonu banner'ı: hem lokal hem online mod aynı yapılandırılmış veriden çizer.
+  function renderRoundBanner(result) {
+    if (!result) return '';
+    const item = result.item || {};
+    const itemHtml = `${esc(item.icon)} <strong>${esc(item.name)}</strong>`;
+    const discountNote =
+      result.rawPrice !== undefined && result.price !== result.rawPrice
+        ? ` (🏷️ %50 İndirim ile $${esc(result.rawPrice)} yerine $${esc(result.price)}!)`
+        : '';
+
+    if (result.kind === 'unsold') {
+      return `<h3>⏭️ Eşya Satılmadı</h3><p>${itemHtml} kimse tarafından alınmadı.</p>`;
+    }
+    if (result.kind === 'mystery') {
+      return `
+        <h3>🎁 GİZEMLİ KUTU AÇILDI!</h3>
+        <p><strong>${esc(result.winnerName)}</strong> $${esc(result.price)} ödedi${discountNote} ve kutudan çıkan:</p>
+        <p style="font-size:1.2rem;margin-top:6px;">${itemHtml} (${esc(item.rarity)})</p>
+      `;
+    }
+    return `
+      <h3>🔨 SATILDI!</h3>
+      <p>${itemHtml}, <strong>$${esc(result.price)}</strong> karşılığında <strong>${esc(result.winnerName)}</strong> çantasına girdi!${discountNote}</p>
+    `;
+  }
+
   function addLog(msg) {
     const logEl = $('auction-log');
     const entry = document.createElement('div');
@@ -227,8 +263,8 @@
       btn.type = 'button';
       btn.className = `theme-card ${state.selectedThemeId === t.id ? 'selected' : ''}`;
       btn.innerHTML = `
-        <div class="theme-card-icon">${t.icon}</div>
-        <div class="theme-card-title">${t.title}</div>
+        <div class="theme-card-icon">${esc(t.icon)}</div>
+        <div class="theme-card-title">${esc(t.title)}</div>
         <div class="theme-card-meta">${t.items.length} eşya • ${t.combos.length} sinerji</div>
       `;
       btn.addEventListener('click', () => {
@@ -268,11 +304,11 @@
     const preview = $('selected-theme-preview');
     if (state.selectedThemeId === 'custom') {
       const title = $('custom-theme-title').value.trim() || 'Özel Challenge';
-      preview.innerHTML = `Seçili Tema: <strong>✨ ${title}</strong>`;
+      preview.innerHTML = `Seçili Tema: <strong>✨ ${esc(title)}</strong>`;
       return;
     }
     const found = DATA.themes.find((t) => t.id === state.selectedThemeId) || DATA.themes[0];
-    preview.innerHTML = `Seçili Tema: <strong>${found.icon} ${found.title}</strong> — ${found.subtitle}`;
+    preview.innerHTML = `Seçili Tema: <strong>${esc(found.icon)} ${esc(found.title)}</strong> — ${esc(found.subtitle)}`;
   }
 
   function setMode(newMode) {
@@ -502,7 +538,7 @@
       .map((p, idx) => {
         const badge = !p.joined ? '⏳ Bekleniyor' : p.connected ? '🟢 Bağlı' : '🟡 Bağlandı';
         const isMe = idx === rs.viewerIndex ? ' (Sen)' : '';
-        return `<div class="roster-slot"><strong>${p.name}${isMe}</strong><span>${badge}</span></div>`;
+        return `<div class="roster-slot"><strong>${esc(p.name)}${isMe}</strong><span>${badge}</span></div>`;
       })
       .join('');
 
@@ -545,7 +581,14 @@
     renderPlayerPanels();
 
     // Logs
-    $('auction-log').innerHTML = (rs.logs || []).map((l) => `<div>${l}</div>`).join('');
+    const logEl = $('auction-log');
+    logEl.replaceChildren(
+      ...(rs.logs || []).map((l) => {
+        const entry = document.createElement('div');
+        entry.textContent = l;
+        return entry;
+      })
+    );
 
     // Mode boxes
     $('box-classic').classList.toggle('hidden', rs.roundMode !== 'classic');
@@ -587,8 +630,8 @@
     }
 
     // Round banner
-    if (rs.roundEnded && rs.roundBannerHtml) {
-      $('round-banner-content').innerHTML = rs.roundBannerHtml;
+    if (rs.roundEnded && rs.roundResult) {
+      $('round-banner-content').innerHTML = renderRoundBanner(rs.roundResult);
       $('round-banner').classList.remove('hidden');
     } else {
       $('round-banner').classList.add('hidden');
@@ -837,7 +880,7 @@
     $('item-base-val').textContent = it.isMystery ? '???' : `$${it.baseValue}`;
     $('item-tags-preview').innerHTML = (it.tags || [])
       .slice(0, 3)
-      .map((t) => `<span class="tag-chip">#${t}</span>`)
+      .map((t) => `<span class="tag-chip">#${esc(t)}</span>`)
       .join(' ');
   }
 
@@ -916,13 +959,13 @@
           li.className = 'inv-item';
           li.innerHTML = `
             <div class="inv-item-left">
-              <span>${it.icon}</span>
+              <span>${esc(it.icon)}</span>
               <div>
-                <div class="inv-item-name" title="${it.name}">${it.name}</div>
-                <div class="inv-item-slot">${it.slot} • ${it.rarity}</div>
+                <div class="inv-item-name" title="${esc(it.name)}">${esc(it.name)}</div>
+                <div class="inv-item-slot">${esc(it.slot)} • ${esc(it.rarity)}</div>
               </div>
             </div>
-            <span class="inv-price">$${it.paidPrice}</span>
+            <span class="inv-price">$${esc(it.paidPrice)}</span>
           `;
           invList.appendChild(li);
         });
@@ -1305,12 +1348,12 @@
   // ==================== AWARD & MYSTERY RESOLUTION ====================
   function awardItemToWinner(winnerIdx, rawPrice, skipBannerOverride = false) {
     let wonItem = { ...state.currentItem };
-    let bannerHtml = '';
+    let result = null;
 
     if (winnerIdx === -1 || rawPrice <= 0) {
       SOUND.pass();
       addLog(`⏭️ "${wonItem.name}" satılmadı!`);
-      bannerHtml = `<h3>⏭️ Eşya Satılmadı</h3><p>${wonItem.icon} <strong>${wonItem.name}</strong> kimse tarafından alınmadı.</p>`;
+      result = { kind: 'unsold', item: wonItem };
     } else {
       const winner = state.players[winnerIdx];
       let finalPrice = rawPrice;
@@ -1334,19 +1377,12 @@
         };
         SOUND.mystery();
         addLog(`🎁 ${winner.name} Gizemli Kutuyu $${finalPrice}'a açtı ve içinden "${wonItem.name}" çıktı!`);
-        bannerHtml = `
-          <h3>🎁 GİZEMLİ KUTU AÇILDI!</h3>
-          <p><strong>${winner.name}</strong> $${finalPrice} ödedi${discountNote} ve kutudan çıkan:</p>
-          <p style="font-size:1.2rem;margin-top:6px;">${wonItem.icon} <strong>${wonItem.name}</strong> (${wonItem.rarity})</p>
-        `;
+        result = { kind: 'mystery', item: wonItem, winnerName: winner.name, price: finalPrice, rawPrice };
       } else {
         wonItem.paidPrice = finalPrice;
         SOUND.gavel();
         addLog(`🔨 SATILDI! ${winner.name}, "${wonItem.name}" eşyasını $${finalPrice}'a aldı!${discountNote}`);
-        bannerHtml = `
-          <h3>🔨 SATILDI!</h3>
-          <p>${wonItem.icon} <strong>${wonItem.name}</strong>, <strong>$${finalPrice}</strong> karşılığında <strong>${winner.name}</strong> çantasına girdi!${discountNote}</p>
-        `;
+        result = { kind: 'sold', item: wonItem, winnerName: winner.name, price: finalPrice, rawPrice };
       }
 
       winner.items.push(wonItem);
@@ -1355,7 +1391,7 @@
     renderPlayerPanels();
     if (skipBannerOverride) return;
 
-    $('round-banner-content').innerHTML = bannerHtml;
+    $('round-banner-content').innerHTML = renderRoundBanner(result);
     $('round-banner').classList.remove('hidden');
   }
 
@@ -1389,7 +1425,7 @@
     state.marketItems.forEach((item) => {
       const card = document.createElement('div');
       card.className = 'market-card';
-      const soldText = item.soldTo !== null ? `✅ ${state.players[item.soldTo].name} aldı` : '';
+      const soldText = item.soldTo !== null ? `✅ ${esc(state.players[item.soldTo].name)} aldı` : '';
 
       let buttonsHtml = '';
       if (soldText) {
@@ -1397,26 +1433,26 @@
       } else if (isOnline) {
         const me = state.players[myIdx];
         const btnClass = myIdx === 0 ? 'btn-p1' : 'btn-p2';
-        buttonsHtml = `<button class="btn btn-sm ${btnClass}" style="width:100%" data-mkt-id="${item.id}" data-player="${myIdx}" ${me.budget < item.price || me.marketReady ? 'disabled' : ''
-          }>${me.name} Satın Al ($${item.price})</button>`;
+        buttonsHtml = `<button class="btn btn-sm ${btnClass}" style="width:100%" data-mkt-id="${esc(item.id)}" data-player="${myIdx}" ${me.budget < item.price || me.marketReady ? 'disabled' : ''
+          }>${esc(me.name)} Satın Al ($${esc(item.price)})</button>`;
       } else {
         buttonsHtml = `
           <div class="market-buy-row">
-            <button class="btn btn-sm btn-p1" data-mkt-id="${item.id}" data-player="0" ${state.players[0].budget < item.price ? 'disabled' : ''
-          }>${state.players[0].name} Al</button>
-            <button class="btn btn-sm btn-p2" data-mkt-id="${item.id}" data-player="1" ${state.players[1].budget < item.price || state.players[1].isBot ? 'disabled' : ''
-          }>${state.players[1].name} Al</button>
+            <button class="btn btn-sm btn-p1" data-mkt-id="${esc(item.id)}" data-player="0" ${state.players[0].budget < item.price ? 'disabled' : ''
+          }>${esc(state.players[0].name)} Al</button>
+            <button class="btn btn-sm btn-p2" data-mkt-id="${esc(item.id)}" data-player="1" ${state.players[1].budget < item.price || state.players[1].isBot ? 'disabled' : ''
+          }>${esc(state.players[1].name)} Al</button>
           </div>`;
       }
 
       card.innerHTML = `
         <div>
           <div class="market-card-top">
-            <span style="font-size:1.65rem">${item.icon}</span>
-            <span class="market-price">$${item.price}</span>
+            <span style="font-size:1.65rem">${esc(item.icon)}</span>
+            <span class="market-price">$${esc(item.price)}</span>
           </div>
-          <h4 style="margin:6px 0 4px">${item.name}</h4>
-          <p style="font-size:0.81rem;color:var(--text-muted)">${item.slot} • ${item.desc}</p>
+          <h4 style="margin:6px 0 4px">${esc(item.name)}</h4>
+          <p style="font-size:0.81rem;color:var(--text-muted)">${esc(item.slot)} • ${esc(item.desc)}</p>
         </div>
         <div>${buttonsHtml}</div>
       `;
@@ -1491,7 +1527,7 @@
       $(`pitch-${prefix}-budget`).textContent = `Kalan: $${p.budget}`;
       const list = $(`pitch-${prefix}-items`);
       list.innerHTML = p.items.length
-        ? p.items.map((it) => `<li>${it.icon} ${it.name} ($${it.paidPrice})</li>`).join('')
+        ? p.items.map((it) => `<li>${esc(it.icon)} ${esc(it.name)} ($${esc(it.paidPrice)})</li>`).join('')
         : '<li>Hiç eşya alınmadı</li>';
 
       const textarea = $(`pitch-${prefix}-text`);
@@ -1597,12 +1633,12 @@
       card.innerHTML = `
         <div class="score-card-head">
           <div>
-            <h3>${isWinner ? '👑 ' : ''}${pEval.name}</h3>
+            <h3>${isWinner ? '👑 ' : ''}${esc(pEval.name)}</h3>
             <span style="font-size:0.82rem;color:var(--text-muted)">
-              ${rawPlayer.items.length} eşya • Harcanan: $${rawPlayer.spent} • Kalan: $${rawPlayer.budget}
+              ${rawPlayer.items.length} eşya • Harcanan: $${esc(rawPlayer.spent)} • Kalan: $${esc(rawPlayer.budget)}
             </span>
           </div>
-          <div class="total-score-pill">${pEval.totalScore}<span style="font-size:0.9rem;color:var(--text-muted)">/100</span></div>
+          <div class="total-score-pill">${esc(pEval.totalScore)}<span style="font-size:0.9rem;color:var(--text-muted)">/100</span></div>
         </div>
 
         ${axes
@@ -1611,10 +1647,10 @@
           <div class="axis-row">
             <div class="axis-label-row">
               <span>${a.label}</span>
-              <strong>${a.val} / 25</strong>
+              <strong>${esc(a.val)} / 25</strong>
             </div>
             <div class="axis-bar">
-              <div class="axis-fill" style="width:${(a.val / 25) * 100}%"></div>
+              <div class="axis-fill" style="width:${(Number(a.val) / 25) * 100 || 0}%"></div>
             </div>
           </div>`
           )
@@ -1622,17 +1658,17 @@
 
         ${pEval.combos && pEval.combos.length
           ? `<div class="combo-pills">${pEval.combos
-            .map((c) => `<span class="combo-pill" title="${c.desc || ''}">✨ ${c.name}</span>`)
+            .map((c) => `<span class="combo-pill" title="${esc(c.desc)}">✨ ${esc(c.name)}</span>`)
             .join('')}</div>`
           : ''
         }
 
         <div class="ai-commentary-box">
-          <strong>🤖 Jüri Yorumu:</strong> ${pEval.commentary}
+          <strong>🤖 Jüri Yorumu:</strong> ${esc(pEval.commentary)}
         </div>
 
         ${pEval.highlights && pEval.highlights.length
-          ? `<ul class="highlights-list">${pEval.highlights.map((h) => `<li>${h}</li>`).join('')}</ul>`
+          ? `<ul class="highlights-list">${pEval.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`
           : ''
         }
 
@@ -1644,13 +1680,13 @@
               (it) => `
               <li class="inv-item">
                 <div class="inv-item-left">
-                  <span>${it.icon}</span>
+                  <span>${esc(it.icon)}</span>
                   <div>
-                    <div class="inv-item-name">${it.name}</div>
-                    <div class="inv-item-slot">${it.slot} • ${it.rarity}</div>
+                    <div class="inv-item-name">${esc(it.name)}</div>
+                    <div class="inv-item-slot">${esc(it.slot)} • ${esc(it.rarity)}</div>
                   </div>
                 </div>
-                <span class="inv-price">$${it.paidPrice}</span>
+                <span class="inv-price">$${esc(it.paidPrice)}</span>
               </li>`
             )
             .join('')
