@@ -162,7 +162,8 @@ async function handleAiJudgeProxy(req, res) {
   try {
     const raw = await readRequestBody(req);
     const data = JSON.parse(raw || '{}');
-    const { provider, apiKey, model, prompt } = data;
+    const { provider, apiKey, model } = sanitizeAiConfig(data);
+    const prompt = typeof data.prompt === 'string' ? data.prompt : '';
     if (!apiKey || !prompt) {
       return sendJson(res, 400, { error: 'apiKey and prompt are required.' });
     }
@@ -181,6 +182,87 @@ function shuffle(arr) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+// ==================== INPUT VALIDATION ====================
+// Client'tan gelen hiçbir değere güvenilmez; izin verilen değerler index.html'deki seçeneklerle aynıdır.
+const ALLOWED_BUDGETS = [15, 20, 30, 50];
+const ALLOWED_ROUNDS = [8, 10, 12, 15];
+const ALLOWED_TIMERS = [0, 6, 10, 15];
+const ALLOWED_AUCTION_TYPES = ['classic', 'blind', 'dutch', 'mixed'];
+const ALLOWED_BID_INCREMENTS = [1, 2, 3, 5]; // index.html'deki +$1/+$2/+$3/+$5 butonları
+const ALLOWED_AI_PROVIDERS = ['local', 'gemini', 'openai'];
+const MAX_CUSTOM_TITLE = 45; // index.html: custom-theme-title maxlength
+const MAX_CUSTOM_ITEMS = 30;
+const MAX_CUSTOM_ITEM_NAME = 60;
+const MAX_PLAYER_NAME = 18; // index.html: oyuncu adı maxlength
+
+const DEFAULT_SETTINGS = {
+  selectedThemeId: 'breakfast',
+  budget: 20,
+  auctionType: 'mixed',
+  rounds: 10,
+  timerSeconds: 10,
+  enableMystery: true,
+  enableWildcards: true,
+  enableMarket: true,
+  enablePitch: true,
+  customTheme: { title: '', itemsText: '' }
+};
+
+function pickAllowed(value, allowed, fallback) {
+  const num = typeof allowed[0] === 'number' ? Number(value) : value;
+  return allowed.includes(num) ? num : fallback;
+}
+
+function cleanText(value, maxLen) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeSettings(raw, base = DEFAULT_SETTINGS) {
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const themeIds = GAME_DATA.themes.map((t) => t.id).concat('custom');
+  const bool = (v, fb) => (typeof v === 'boolean' ? v : fb);
+  const custom = s.customTheme && typeof s.customTheme === 'object' ? s.customTheme : {};
+  const itemLines = String(custom.itemsText ?? '')
+    .split('\n')
+    .map((l) => cleanText(l, MAX_CUSTOM_ITEM_NAME))
+    .filter(Boolean)
+    .slice(0, MAX_CUSTOM_ITEMS);
+
+  return {
+    selectedThemeId: themeIds.includes(s.selectedThemeId) ? s.selectedThemeId : base.selectedThemeId,
+    budget: pickAllowed(s.budget, ALLOWED_BUDGETS, base.budget),
+    auctionType: pickAllowed(s.auctionType, ALLOWED_AUCTION_TYPES, base.auctionType),
+    rounds: pickAllowed(s.rounds, ALLOWED_ROUNDS, base.rounds),
+    timerSeconds: pickAllowed(s.timerSeconds, ALLOWED_TIMERS, base.timerSeconds),
+    enableMystery: bool(s.enableMystery, base.enableMystery),
+    enableWildcards: bool(s.enableWildcards, base.enableWildcards),
+    enableMarket: bool(s.enableMarket, base.enableMarket),
+    enablePitch: bool(s.enablePitch, base.enablePitch),
+    customTheme: {
+      title: cleanText(custom.title, MAX_CUSTOM_TITLE),
+      itemsText: itemLines.join('\n')
+    }
+  };
+}
+
+function sanitizeAiConfig(raw) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const provider = ALLOWED_AI_PROVIDERS.includes(c.provider) ? c.provider : 'local';
+  const model = cleanText(c.model, 64);
+  return {
+    provider,
+    apiKey: provider === 'local' ? '' : cleanText(c.apiKey, 256),
+    model: /^[A-Za-z0-9._:-]*$/.test(model) ? model : ''
+  };
+}
+
+function cleanPlayerName(value, fallback) {
+  return cleanText(value, MAX_PLAYER_NAME) || fallback;
 }
 
 function generateRoomCode() {
@@ -319,7 +401,7 @@ function serializeRoomForPlayer(room, viewerIdx) {
         }
       : null,
     roundEnded: room.roundEnded,
-    roundBannerHtml: room.roundBannerHtml,
+    roundResult: room.roundResult,
     currentBid: room.currentBid,
     currentLeader: room.currentLeader,
     passed: room.passed,
@@ -435,7 +517,7 @@ function advanceOnlineRound(room) {
   room.currentItem = room.deck[room.currentRound];
   room.currentRound += 1;
   room.roundEnded = false;
-  room.roundBannerHtml = '';
+  room.roundResult = null;
   room.roundMode =
     room.currentItem.isMystery && room.settings.auctionType === 'mixed'
       ? 'classic'
@@ -516,13 +598,18 @@ function resolveOnlineClassic(room) {
   awardOnlineWinner(room, room.currentLeader, room.currentBid);
 }
 
+function pickBannerItem(item) {
+  return { icon: item.icon, name: item.name, rarity: item.rarity };
+}
+
 function awardOnlineWinner(room, winnerIdx, rawPrice, isBlind = false) {
   let wonItem = { ...room.currentItem };
-  let bannerHtml = '';
+  // Sunucu HTML üretmez: tur sonucu yapılandırılmış veri olarak gider, client güvenli şekilde çizer.
+  let result = null;
 
   if (winnerIdx === -1 || rawPrice <= 0) {
     pushRoomLog(room, `⏭️ "${wonItem.name}" satılmadı!`);
-    bannerHtml = `<h3>⏭️ Eşya Satılmadı</h3><p>${wonItem.icon} <strong>${wonItem.name}</strong> kimse tarafından alınmadı.</p>`;
+    result = { kind: 'unsold', item: pickBannerItem(wonItem) };
   } else {
     const winner = room.players[winnerIdx];
     let finalPrice = rawPrice;
@@ -545,16 +632,16 @@ function awardOnlineWinner(room, winnerIdx, rawPrice, isBlind = false) {
         fromMysteryBox: true
       };
       pushRoomLog(room, `🎁 ${winner.name} Gizemli Kutuyu $${finalPrice}'a açtı: "${wonItem.name}" çıktı!`);
-      bannerHtml = `<h3>🎁 GİZEMLİ KUTU AÇILDI!</h3><p><strong>${winner.name}</strong> $${finalPrice} ödedi${discountNote} ve kutudan çıkan: ${wonItem.icon} <strong>${wonItem.name}</strong> (${wonItem.rarity})</p>`;
+      result = { kind: 'mystery', item: pickBannerItem(wonItem), winnerName: winner.name, price: finalPrice, rawPrice };
     } else {
       wonItem.paidPrice = finalPrice;
       pushRoomLog(room, `🔨 SATILDI! ${winner.name}, "${wonItem.name}" eşyasını $${finalPrice}'a aldı!${discountNote}`);
-      bannerHtml = `<h3>🔨 SATILDI!</h3><p>${wonItem.icon} <strong>${wonItem.name}</strong>, <strong>$${finalPrice}</strong> karşılığında <strong>${winner.name}</strong> çantasına girdi!${discountNote}</p>`;
+      result = { kind: 'sold', item: pickBannerItem(wonItem), winnerName: winner.name, price: finalPrice, rawPrice };
     }
     winner.items.push(wonItem);
   }
 
-  room.roundBannerHtml = isBlind ? '' : bannerHtml;
+  room.roundResult = isBlind ? null : result;
   broadcastRoom(room);
 }
 
@@ -621,21 +708,11 @@ async function handleRoomApi(req, res, pathname) {
     try {
       const body = JSON.parse((await readRequestBody(req)) || '{}');
       const clientId = String(body.clientId || '').trim();
-      const playerName = String(body.playerName || 'Oyuncu 1').trim().slice(0, 18) || 'Oyuncu 1';
+      const playerName = cleanPlayerName(body.playerName, 'Oyuncu 1');
       if (!clientId) return sendJson(res, 400, { error: 'clientId gerekli.' });
 
       const code = generateRoomCode();
-      const settings = body.settings || {
-        selectedThemeId: 'breakfast',
-        budget: 20,
-        auctionType: 'mixed',
-        rounds: 10,
-        timerSeconds: 10,
-        enableMystery: true,
-        enableWildcards: true,
-        enableMarket: true,
-        enablePitch: true
-      };
+      const settings = sanitizeSettings(body.settings);
 
       const room = {
         code,
@@ -643,7 +720,7 @@ async function handleRoomApi(req, res, pathname) {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         settings,
-        aiConfig: body.aiConfig || { provider: 'local', apiKey: '', model: '' },
+        aiConfig: sanitizeAiConfig(body.aiConfig),
         theme: buildThemeFromSettings(settings),
         players: [
           {
@@ -679,7 +756,7 @@ async function handleRoomApi(req, res, pathname) {
         roundMode: 'classic',
         currentItem: null,
         roundEnded: false,
-        roundBannerHtml: '',
+        roundResult: null,
         currentBid: 0,
         currentLeader: -1,
         passed: [false, false],
@@ -723,7 +800,7 @@ async function handleRoomApi(req, res, pathname) {
     try {
       const body = JSON.parse((await readRequestBody(req)) || '{}');
       const clientId = String(body.clientId || '').trim();
-      const playerName = String(body.playerName || 'Oyuncu 2').trim().slice(0, 18) || 'Oyuncu 2';
+      const playerName = cleanPlayerName(body.playerName, 'Oyuncu 2');
       if (!clientId) return sendJson(res, 400, { error: 'clientId gerekli.' });
 
       let playerIndex = room.players.findIndex((p) => p.clientId === clientId);
@@ -797,8 +874,8 @@ async function handleRoomApi(req, res, pathname) {
       const type = body.type;
 
       if (type === 'update_settings' && playerIndex === 0 && room.phase === 'waiting') {
-        room.settings = body.settings || room.settings;
-        if (body.aiConfig) room.aiConfig = body.aiConfig;
+        if (body.settings) room.settings = sanitizeSettings(body.settings, room.settings);
+        if (body.aiConfig) room.aiConfig = sanitizeAiConfig(body.aiConfig);
         room.theme = buildThemeFromSettings(room.settings);
         broadcastRoom(room);
         return sendJson(res, 200, { ok: true });
@@ -808,8 +885,8 @@ async function handleRoomApi(req, res, pathname) {
         if (!room.players[1].joined) {
           return sendJson(res, 400, { error: 'Başlamak için 2. oyuncunun odaya katılması gerekiyor.' });
         }
-        if (body.settings) room.settings = body.settings;
-        if (body.aiConfig) room.aiConfig = body.aiConfig;
+        if (body.settings) room.settings = sanitizeSettings(body.settings, room.settings);
+        if (body.aiConfig) room.aiConfig = sanitizeAiConfig(body.aiConfig);
         startOnlineMatch(room);
         return sendJson(res, 200, { ok: true });
       }
@@ -817,7 +894,8 @@ async function handleRoomApi(req, res, pathname) {
       if (room.phase === 'auction') {
         if (type === 'wildcard' && !room.roundEnded) {
           const p = room.players[playerIndex];
-          const card = p.wildcards[body.cardIdx];
+          const cardIdx = Number(body.cardIdx);
+          const card = Number.isInteger(cardIdx) ? p.wildcards[cardIdx] : undefined;
           if (card && !card.used) {
             if (card.id === 'grant4') {
               card.used = true;
@@ -847,7 +925,10 @@ async function handleRoomApi(req, res, pathname) {
 
         if (room.roundMode === 'classic' && !room.roundEnded) {
           if (type === 'bid') {
-            const inc = Number(body.inc) || 1;
+            const inc = Number(body.inc);
+            if (!ALLOWED_BID_INCREMENTS.includes(inc)) {
+              return sendJson(res, 400, { error: 'Geçersiz teklif artışı.' });
+            }
             const p = room.players[playerIndex];
             const nextBid = (room.currentLeader === -1 ? 0 : room.currentBid) + inc;
             if (
@@ -892,7 +973,7 @@ async function handleRoomApi(req, res, pathname) {
 
         if (room.roundMode === 'blind' && !room.roundEnded && type === 'blind_bid') {
           if (!room.blindSubmitted[playerIndex]) {
-            const val = Math.max(0, Math.min(Number(body.amount) || 0, room.players[playerIndex].budget));
+            const val = Math.max(0, Math.min(Math.floor(Number(body.amount)) || 0, room.players[playerIndex].budget));
             room.blindBids[playerIndex] = val;
             room.blindSubmitted[playerIndex] = true;
 
