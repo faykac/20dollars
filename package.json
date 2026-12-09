@@ -1,0 +1,17 @@
+{
+  "name": "20-dolar-challenge",
+  "version": "1.0.0",
+  "description": "20 Dolar Challenge - Acik Arttirmali 2 Kisilik Strateji ve Yapay Zeka Juri Oyunu",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "game",
+    "auction",
+    "20-dollar-challenge",
+    "ai-judge"
+  ],
+  "license": "MIT"
+}
+

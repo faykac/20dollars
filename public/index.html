@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>20 Dolar Challenge — Açık Arttırma &amp; AI Jüri</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">$20</div>
+      <div>
+        <h1>20 DOLAR CHALLENGE</h1>
+        <p class="brand-sub">Açık Arttırma Düellosu • Online &amp; Yan Yana • AI Jüri</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="online-pill" class="online-status-pill hidden">🌐 Oda: <strong id="online-pill-code">-----</strong></span>
+      <button id="btn-sound" class="btn btn-ghost" title="Ses Efektleri">🔊 Ses Açık</button>
+      <button id="btn-ai-settings" class="btn btn-ghost" title="Gerçek AI API Ayarı">🤖 AI Jüri Ayarı</button>
+      <button id="btn-rules" class="btn btn-ghost" title="Nasıl Oynanır">❓ Kurallar</button>
+      <button id="btn-restart" class="btn btn-outline hidden">🔄 Lobiye Dön</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- ==================== 1. SETUP / LOBBY ==================== -->
+    <section id="screen-setup" class="screen active">
+      <div class="hero-banner">
+        <div class="hero-copy">
+          <span class="pill pill-gold">🔥 2 KİŞİLİK STRATEJİ &amp; AÇIK ARTTIRMA</span>
+          <h2>Bütçeni Akıllı Kullan, En İyi Seti Topla, Kazananı AI Seçsin!</h2>
+          <p>İster aynı ekranda yan yana, ister oda koduyla online arkadaşınla kapış. Finalde tüm seçimleri ve bütçe zekanızı Yapay Zeka Jürisi değerlendirsin.</p>
+        </div>
+      </div>
+
+      <div class="setup-grid">
+        <!-- Left Column: Mode, Players, Online, Rules -->
+        <div class="card setup-card">
+          <div class="section-block">
+            <h3>🎮 1. Oyun Modu</h3>
+            <div class="segmented segmented-3" id="mode-selector">
+              <button type="button" class="seg-btn active" data-mode="pvp">👥 Yan Yana</button>
+              <button type="button" class="seg-btn" data-mode="online">🌐 Online Oda</button>
+              <button type="button" class="seg-btn" data-mode="ai">🤖 AI Bot</button>
+            </div>
+          </div>
+
+          <!-- Local / AI Players -->
+          <div id="local-players-box" class="section-block">
+            <div class="player-inputs">
+              <div class="input-group p1-accent">
+                <label for="input-p1-name">1. Oyuncu (Mavi)</label>
+                <input id="input-p1-name" type="text" value="Oyuncu 1" maxlength="18" />
+              </div>
+              <div class="input-group p2-accent">
+                <label for="input-p2-name">2. Oyuncu (Mercan)</label>
+                <input id="input-p2-name" type="text" value="Oyuncu 2" maxlength="18" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Online Room Setup -->
+          <div id="online-panel-box" class="section-block online-box hidden">
+            <div id="online-connect-view">
+              <div class="input-group">
+                <label for="input-online-name">Oyuncu Adın</label>
+                <input id="input-online-name" type="text" value="Oyuncu" maxlength="18" />
+              </div>
+              <div class="online-actions-split mt-sm">
+                <button type="button" id="btn-create-room" class="btn btn-primary">➕ Yeni Oda Kur</button>
+                <div class="join-inline">
+                  <input id="input-room-code" type="text" placeholder="Oda Kodu (Örn: K7M4P)" maxlength="6" />
+                  <button type="button" id="btn-join-room" class="btn btn-gold">🚪 Katıl</button>
+                </div>
+              </div>
+              <p id="online-error-msg" class="error-text hidden"></p>
+            </div>
+
+            <div id="online-waiting-view" class="hidden">
+              <div class="room-code-card">
+                <div>
+                  <span class="muted-label">ODA KODU</span>
+                  <div class="room-code-big" id="waiting-room-code">-----</div>
+                </div>
+                <button type="button" id="btn-copy-invite" class="btn btn-sm btn-ghost">🔗 Davet Linkini Kopyala</button>
+              </div>
+              <div class="waiting-roster mt-sm" id="waiting-roster"></div>
+              <p class="waiting-hint" id="waiting-hint">Arkadaşının oda kodu veya davet linki ile katılmasını bekliyoruz...</p>
+            </div>
+          </div>
+
+          <!-- Options -->
+          <div class="section-block" id="rules-options-wrap">
+            <h3>⚙️ 2. Kurallar &amp; Seçenekler</h3>
+            <div class="options-grid">
+              <div class="opt-box">
+                <label for="opt-budget">Başlangıç Bütçesi</label>
+                <select id="opt-budget">
+                  <option value="15">$15 (Sıkı Bütçe)</option>
+                  <option value="20" selected>$20 (Klasik Challenge)</option>
+                  <option value="30">$30 (Rahat Bütçe)</option>
+                  <option value="50">$50 (Milyoner Modu)</option>
+                </select>
+              </div>
+              <div class="opt-box">
+                <label for="opt-auction-type">Açık Arttırma Türü</label>
+                <select id="opt-auction-type">
+                  <option value="classic">🔨 Klasik Artan Teklif</option>
+                  <option value="blind">✉️ Gizli Teklif (Blind Bid)</option>
+                  <option value="dutch">⏱️ Azalan Fiyat (Dutch)</option>
+                  <option value="mixed" selected>🎲 Karışık (Sürprizli Tur)</option>
+                </select>
+              </div>
+              <div class="opt-box">
+                <label for="opt-rounds">Tur Sayısı</label>
+                <select id="opt-rounds">
+                  <option value="8">8 Eşya (Hızlı)</option>
+                  <option value="10" selected>10 Eşya (Dengeli)</option>
+                  <option value="12">12 Eşya (Geniş)</option>
+                  <option value="15">15 Eşya (Maraton)</option>
+                </select>
+              </div>
+              <div class="opt-box">
+                <label for="opt-timer">Teklif Süresi</label>
+                <select id="opt-timer">
+                  <option value="6">⚡ 6 sn (Turbo)</option>
+                  <option value="10" selected>⏳ 10 sn (Normal)</option>
+                  <option value="15">🧘 15 sn (Rahat)</option>
+                  <option value="0">🖐️ Süresiz (Manuel)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="toggles-grid mt-sm">
+              <label class="toggle-chip">
+                <input type="checkbox" id="opt-mystery" checked />
+                <span>🎁 Gizemli Kutular</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="opt-wildcards" checked />
+                <span>🃏 Aksiyon Kartları</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="opt-market" checked />
+                <span>🛒 Son Dakika Pazarı</span>
+              </label>
+              <label class="toggle-chip">
+                <input type="checkbox" id="opt-pitch" checked />
+                <span>🎤 Final Savunması</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Theme Selection -->
+        <div class="card setup-card">
+          <div class="card-head-row">
+            <h3>🎯 3. Challenge Teması Seç</h3>
+            <button type="button" id="btn-random-theme" class="btn btn-sm btn-ghost">🎲 Rastgele Tema</button>
+          </div>
+          <div id="theme-grid" class="theme-grid"></div>
+
+          <div id="custom-theme-box" class="custom-theme-box hidden">
+            <h4>✨ Özel Temanı Oluştur</h4>
+            <div class="input-group">
+              <label for="custom-theme-title">Tema Başlığı</label>
+              <input id="custom-theme-title" type="text" placeholder="Örn: Uzay Kolonisi Kurma, En İyi Piknik..." maxlength="45" />
+            </div>
+            <div class="input-group mt-sm">
+              <label for="custom-theme-items">Özel Eşyalar (Her satıra 1 eşya yaz veya boş bırak otomatik üretilsin)</label>
+              <textarea id="custom-theme-items" rows="3" placeholder="Güneş Paneli Çiftliği&#10;Oksijen Kubbesi&#10;Uzay Çiftçisi Robot"></textarea>
+            </div>
+          </div>
+
+          <div class="start-bar">
+            <div class="selected-theme-preview" id="selected-theme-preview"></div>
+            <button id="btn-start-game" class="btn btn-primary btn-xl">🔨 AÇIK ARTTIRMAYI BAŞLAT</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. AUCTION ARENA ==================== -->
+    <section id="screen-auction" class="screen">
+      <div class="arena-statusbar">
+        <div class="status-pill" id="arena-theme-badge">🍳 Tema</div>
+        <div class="status-pill status-round" id="arena-round-badge">Tur 1 / 10</div>
+        <div class="status-pill status-mode" id="arena-mode-badge">🔨 Klasik Açık Arttırma</div>
+      </div>
+
+      <div class="arena-layout">
+        <!-- Player 1 Panel -->
+        <aside class="player-panel p1-panel" id="panel-p1">
+          <div class="player-header">
+            <div>
+              <span class="player-tag" id="p1-role-tag">OYUNCU 1</span>
+              <h3 id="p1-display-name">Oyuncu 1</h3>
+            </div>
+            <div class="budget-badge" id="p1-budget">$20</div>
+          </div>
+
+          <div class="wildcard-tray" id="p1-wildcards"></div>
+
+          <div class="bid-controls" id="p1-bid-controls">
+            <div class="bid-buttons-row">
+              <button class="btn-bid p1-btn" data-player="0" data-inc="1">+$1 <kbd>Q</kbd></button>
+              <button class="btn-bid p1-btn" data-player="0" data-inc="2">+$2 <kbd>W</kbd></button>
+              <button class="btn-bid p1-btn" data-player="0" data-inc="3">+$3 <kbd>E</kbd></button>
+              <button class="btn-bid p1-btn" data-player="0" data-inc="5">+$5</button>
+            </div>
+            <button class="btn-pass" id="p1-pass-btn" data-player="0">✋ Çekil / Pas <kbd>R</kbd></button>
+          </div>
+
+          <div class="inventory-section">
+            <div class="inv-header">
+              <span>📦 Çanta (<span id="p1-item-count">0</span>)</span>
+              <span id="p1-spent-label">Harcanan: $0</span>
+            </div>
+            <ul class="inventory-list" id="p1-inventory"></ul>
+          </div>
+        </aside>
+
+        <!-- Center Stage -->
+        <section class="auction-center">
+          <div class="item-showcase" id="item-showcase">
+            <div class="showcase-top">
+              <span class="rarity-badge" id="item-rarity">Efsanevi</span>
+              <span class="slot-badge" id="item-slot">Ana Yemek</span>
+            </div>
+            <div class="item-icon-wrap" id="item-icon">🍳</div>
+            <h2 id="item-title">Eşya Adı</h2>
+            <p class="item-desc" id="item-desc">Açıklama</p>
+            <div class="item-meta">
+              <span>💎 Tahmini Değer: <strong id="item-base-val">$5</strong></span>
+              <span id="item-tags-preview"></span>
+            </div>
+          </div>
+
+          <!-- Classic / Mixed Bidding Box -->
+          <div class="auction-live-box" id="box-classic">
+            <div class="live-price-row">
+              <div>
+                <span class="muted-label">MEVCUT TEKLİF</span>
+                <div class="current-price" id="classic-price">$1</div>
+              </div>
+              <div class="leader-box">
+                <span class="muted-label">ÖNDE OLAN</span>
+                <div class="leader-name" id="classic-leader">Henüz teklif yok</div>
+              </div>
+            </div>
+            <div class="timer-track">
+              <div class="timer-fill" id="classic-timer-fill"></div>
+            </div>
+            <div class="timer-footer">
+              <span id="classic-timer-text">10 sn</span>
+              <button id="btn-manual-gavel" class="btn btn-gold btn-sm">🔨 Tokmağı Vur</button>
+            </div>
+          </div>
+
+          <!-- Blind Bid Box -->
+          <div class="auction-live-box hidden" id="box-blind">
+            <div id="blind-privacy-step" class="blind-step">
+              <div class="blind-badge" id="blind-turn-badge">🔒 Sıra: Oyuncu 1</div>
+              <p id="blind-instruction">Diğer oyuncu ekrana bakmasın! Gizli teklifini belirle:</p>
+              <div id="blind-input-area">
+                <div class="blind-slider-row">
+                  <input type="range" id="blind-slider" min="0" max="20" value="1" />
+                  <div class="blind-amount-pill" id="blind-amount-label">$1</div>
+                </div>
+                <div class="blind-quick-btns" id="blind-quick-btns"></div>
+                <button id="btn-blind-confirm" class="btn btn-primary btn-lg mt-sm">✉️ Gizli Teklifi Kilitle</button>
+              </div>
+              <div id="blind-wait-online" class="hidden mt-sm">
+                <span class="pill pill-gold">⏳ Teklifin kilitlendi! Rakibin teklif vermesi bekleniyor...</span>
+              </div>
+            </div>
+            <div id="blind-reveal-step" class="blind-step hidden">
+              <h4>⚡ GİZLİ TEKLİFLER AÇILDI!</h4>
+              <div class="blind-reveal-cards">
+                <div class="reveal-card p1-reveal">
+                  <span id="reveal-p1-name">Oyuncu 1</span>
+                  <strong id="reveal-p1-bid">$0</strong>
+                </div>
+                <div class="reveal-vs">VS</div>
+                <div class="reveal-card p2-reveal">
+                  <span id="reveal-p2-name">Oyuncu 2</span>
+                  <strong id="reveal-p2-bid">$0</strong>
+                </div>
+              </div>
+              <p id="blind-result-msg" class="mt-sm"></p>
+              <button id="btn-blind-next" class="btn btn-gold mt-sm">➡️ Sonraki Tura Geç</button>
+            </div>
+          </div>
+
+          <!-- Dutch Auction Box -->
+          <div class="auction-live-box hidden" id="box-dutch">
+            <div class="dutch-header">
+              <span class="muted-label">AZALAN FİYAT — İLK BASAN ALIR!</span>
+              <div class="dutch-price" id="dutch-price">$10</div>
+            </div>
+            <div class="dutch-buttons">
+              <button id="btn-dutch-p1" class="btn btn-p1 btn-lg">⚡ KAP! (<span id="dutch-p1-name">O1</span>) <kbd>A</kbd></button>
+              <button id="btn-dutch-p2" class="btn btn-p2 btn-lg">⚡ KAP! (<span id="dutch-p2-name">O2</span>) <kbd>L</kbd></button>
+            </div>
+            <p class="dutch-hint" id="dutch-hint">Fiyat her saniye düşüyor...</p>
+          </div>
+
+          <!-- Round Result Banner -->
+          <div class="round-banner hidden" id="round-banner">
+            <div id="round-banner-content"></div>
+            <button id="btn-next-round" class="btn btn-gold mt-sm">➡️ Devam Et</button>
+          </div>
+
+          <div class="auction-log" id="auction-log"></div>
+        </section>
+
+        <!-- Player 2 Panel -->
+        <aside class="player-panel p2-panel" id="panel-p2">
+          <div class="player-header">
+            <div>
+              <span class="player-tag" id="p2-role-tag">OYUNCU 2</span>
+              <h3 id="p2-display-name">Oyuncu 2</h3>
+            </div>
+            <div class="budget-badge" id="p2-budget">$20</div>
+          </div>
+
+          <div class="wildcard-tray" id="p2-wildcards"></div>
+
+          <div class="bid-controls" id="p2-bid-controls">
+            <div class="bid-buttons-row">
+              <button class="btn-bid p2-btn" data-player="1" data-inc="1">+$1 <kbd>U</kbd></button>
+              <button class="btn-bid p2-btn" data-player="1" data-inc="2">+$2 <kbd>I</kbd></button>
+              <button class="btn-bid p2-btn" data-player="1" data-inc="3">+$3 <kbd>O</kbd></button>
+              <button class="btn-bid p2-btn" data-player="1" data-inc="5">+$5</button>
+            </div>
+            <button class="btn-pass" id="p2-pass-btn" data-player="1">✋ Çekil / Pas <kbd>P</kbd></button>
+          </div>
+
+          <div class="inventory-section">
+            <div class="inv-header">
+              <span>📦 Çanta (<span id="p2-item-count">0</span>)</span>
+              <span id="p2-spent-label">Harcanan: $0</span>
+            </div>
+            <ul class="inventory-list" id="p2-inventory"></ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 3. FINAL MARKET ==================== -->
+    <section id="screen-market" class="screen">
+      <div class="card phase-card">
+        <div class="phase-head">
+          <span class="pill pill-gold">🛒 SON DAKİKA PAZARI</span>
+          <h2>Artan Paranla Son Dokunuşları Yap!</h2>
+          <p>Sabit fiyatlı bu küçük eklemelerle eksik kategorilerini tamamlayabilirsin. (Her eşya yalnızca 1 kez alınabilir.)</p>
+        </div>
+
+        <div class="market-players-bar">
+          <div class="market-player-pill p1">
+            <span id="market-p1-name">Oyuncu 1</span>: Kalan <strong id="market-p1-budget">$0</strong>
+          </div>
+          <div class="market-player-pill p2">
+            <span id="market-p2-name">Oyuncu 2</span>: Kalan <strong id="market-p2-budget">$0</strong>
+          </div>
+        </div>
+
+        <div class="market-grid" id="market-grid"></div>
+
+        <div class="phase-footer">
+          <button id="btn-finish-market" class="btn btn-primary btn-xl">➡️ Final Aşamasına Geç</button>
+          <p id="market-wait-hint" class="waiting-hint hidden mt-sm">✅ Hazırsın! Rakibin pazarı bitirmesi bekleniyor...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. FINAL PITCH ==================== -->
+    <section id="screen-pitch" class="screen">
+      <div class="card phase-card">
+        <div class="phase-head">
+          <span class="pill pill-gold">🎤 JÜRİ ÖNÜNDE SAVUNMA</span>
+          <h2>Yapay Zeka Jürisini İkna Et!</h2>
+          <p>Aldığın eşyaların neden daha uyumlu ve yaratıcı olduğunu 1-2 cümleyle anlat (İsteğe bağlı).</p>
+        </div>
+
+        <div class="pitch-grid">
+          <div class="pitch-card p1-pitch" id="pitch-card-0">
+            <div class="pitch-head">
+              <h3 id="pitch-p1-name">Oyuncu 1</h3>
+              <span id="pitch-p1-budget">Kalan: $0</span>
+            </div>
+            <ul class="pitch-items" id="pitch-p1-items"></ul>
+            <textarea id="pitch-p1-text" rows="3" placeholder="Örn: Hem ana yemeği hem sıcak içeceği ucuza kapattım, tam bir lezzet sinerjisi!"></textarea>
+          </div>
+
+          <div class="pitch-card p2-pitch" id="pitch-card-1">
+            <div class="pitch-head">
+              <h3 id="pitch-p2-name">Oyuncu 2</h3>
+              <span id="pitch-p2-budget">Kalan: $0</span>
+            </div>
+            <ul class="pitch-items" id="pitch-p2-items"></ul>
+            <textarea id="pitch-p2-text" rows="3" placeholder="Örn: Her kategoriden efsanevi parça topladım, açık ara en dengeli set bende!"></textarea>
+          </div>
+        </div>
+
+        <div class="phase-footer">
+          <button id="btn-submit-to-ai" class="btn btn-gold btn-xl">🤖 YAPAY ZEKA JÜRİSİNE GÖNDER</button>
+          <p id="pitch-wait-hint" class="waiting-hint hidden mt-sm">✅ Savunman gönderildi! Rakibin savunmasını tamamlaması bekleniyor...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. AI VERDICT ==================== -->
+    <section id="screen-verdict" class="screen">
+      <div id="verdict-loading" class="verdict-loading card">
+        <div class="ai-spinner">🤖</div>
+        <h2>Yapay Zeka Jürisi Değerlendiriyor...</h2>
+        <p>Eşya sinerjileri, bütçe verimliliği, kategori dengesi ve savunmalar analiz ediliyor.</p>
+      </div>
+
+      <div id="verdict-content" class="hidden">
+        <div class="winner-hero card" id="winner-hero">
+          <div class="ai-source-badge" id="ai-source-badge">🤖 Dahili Akıllı AI Jüri</div>
+          <div class="trophy-icon">🏆</div>
+          <h2 id="verdict-headline">KAZANAN BELLİ OLDU!</h2>
+          <p id="verdict-reason" class="verdict-reason"></p>
+          <p id="ai-fallback-notice" class="fallback-notice hidden"></p>
+        </div>
+
+        <div class="verdict-grid">
+          <div class="card score-card p1-score" id="verdict-card-0"></div>
+          <div class="card score-card p2-score" id="verdict-card-1"></div>
+        </div>
+
+        <div class="verdict-actions">
+          <button id="btn-rematch" class="btn btn-primary btn-xl">🔄 Aynı Temada Rövanş</button>
+          <button id="btn-new-game" class="btn btn-outline btn-xl">🏠 Yeni Tema / Ayarlar</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+  <div id="modal-ai" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-ai"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>🤖 Yapay Zeka Jüri Ayarları</h3>
+        <button class="btn-icon" data-close-modal="modal-ai">✕</button>
+      </div>
+      <p class="modal-desc">
+        Oyun <strong>hiçbir anahtar olmadan</strong> Dahili Akıllı AI Jüri ile tam çalışır. İstersen kendi Gemini veya OpenAI API anahtarını girerek final kararını gerçek bir LLM'e verdirebilirsin.
+      </p>
+      <div class="input-group">
+        <label for="ai-provider">AI Sağlayıcı</label>
+        <select id="ai-provider">
+          <option value="local">Dahili Akıllı AI Jüri (Ücretsiz / Hazır)</option>
+          <option value="gemini">Google Gemini API</option>
+          <option value="openai">OpenAI API</option>
+        </select>
+      </div>
+      <div id="ai-key-fields" class="hidden">
+        <div class="input-group mt-sm">
+          <label for="ai-api-key">API Anahtarı</label>
+          <input id="ai-api-key" type="password" placeholder="AIza... veya sk-..." />
+        </div>
+        <div class="input-group mt-sm">
+          <label for="ai-model">Model (Opsiyonel)</label>
+          <input id="ai-model" type="text" placeholder="Örn: gemini-2.5-flash veya gpt-4o-mini" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-save-ai" class="btn btn-primary">💾 Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-rules" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-rules"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>❓ 20 Dolar Challenge Nasıl Oynanır?</h3>
+        <button class="btn-icon" data-close-modal="modal-rules">✕</button>
+      </div>
+      <div class="rules-list">
+        <p><strong>1. Bütçe &amp; Mod:</strong> İki oyuncu eşit bütçeyle başlar. <strong>Yan Yana</strong> aynı ekranda, <strong>Online Oda</strong> ile iki farklı cihazda veya <strong>AI Bot</strong> ile tek başına oynayabilirsin.</p>
+        <p><strong>2. Açık Arttırma Türleri:</strong></p>
+        <ul>
+          <li><strong>Klasik Artan:</strong> Canlı olarak +$1, +$2, +$3, +$5 teklif verin. Klavye: P1 (<code>Q/W/E/R</code>), P2 (<code>U/I/O/P</code>).</li>
+          <li><strong>Gizli Teklif (Blind):</strong> Gizli teklifleri verin, aynı anda açılsın!</li>
+          <li><strong>Azalan Fiyat (Dutch):</strong> Fiyat aşağı inerken ilk basan (P1: <code>A</code>, P2: <code>L</code>) kapar!</li>
+          <li><strong>Karışık Mod:</strong> Her tur sürpriz format gelir.</li>
+        </ul>
+        <p><strong>3. Sinerji &amp; Tuzaklar:</strong> Farklı kategorileri doldurmak ve uyumlu eşyalar toplamak yüksek puan getirir. Riskli (troll) eşyalara dikkat!</p>
+        <p><strong>4. AI Jüri Kararı:</strong> Finalde Yapay Zeka kalite, sinerji, bütçe zekası ve savunmaya göre 100 üzerinden puan verip kazananı seçer.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="sound.js"></script>
+  <script src="ai-judge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
